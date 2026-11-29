@@ -1,0 +1,46 @@
+{
+  "ready": {
+    "verified": true,
+    "certificate": {
+      "subjectAlternativeName": "https://github.com/nkunievsky/paper-presence-witness-probe/.github/workflows/witness.yml@fa90aaa40cede809681a432a58d2bcb20462b9b7",
+      "issuer": "https://token.actions.githubusercontent.com",
+      "buildSignerURI": "https://github.com/nkunievsky/paper-presence-witness-probe/.github/workflows/witness.yml@fa90aaa40cede809681a432a58d2bcb20462b9b7",
+      "buildSignerDigest": "fa90aaa40cede809681a432a58d2bcb20462b9b7",
+      "runnerEnvironment": "github-hosted",
+      "sourceRepositoryURI": "https://github.com/nkunievsky/paper-presence-witness-probe",
+      "sourceRepositoryDigest": "768f3382a74ba1d8da133edd4958776f86f111d1",
+      "sourceRepositoryIdentifier": "1476262285",
+      "runInvocationURI": "https://github.com/nkunievsky/paper-presence-witness-probe/actions/runs/46226023117/attempts/1"
+    }
+  },
+  "receipt": {
+    "verified": true,
+    "certificate": {
+      "subjectAlternativeName": "https://github.com/nkunievsky/paper-presence-witness-probe/.github/workflows/witness.yml@fa90aaa40cede809681a432a58d2bcb20462b9b7",
+      "issuer": "https://token.actions.githubusercontent.com",
+      "buildSignerURI": "https://github.com/nkunievsky/paper-presence-witness-probe/.github/workflows/witness.yml@fa90aaa40cede809681a432a58d2bcb20462b9b7",
+      "buildSignerDigest": "fa90aaa40cede809681a432a58d2bcb20462b9b7",
+      "runnerEnvironment": "github-hosted",
+      "sourceRepositoryURI": "https://github.com/nkunievsky/paper-presence-witness-probe",
+      "sourceRepositoryDigest": "768f3382a74ba1d8da133edd4958776f86f111d1",
+      "sourceRepositoryIdentifier": "1476262285",
+      "runInvocationURI": "https://github.com/nkunievsky/paper-presence-witness-probe/actions/runs/46226023117/attempts/1"
+    }
+  },
+  "modified_receipt": {
+    "verified": false,
+    "diagnostic": "Error: verifying with issuer \"sigstore.dev\""
+  },
+  "wrong_signer_revision": {
+    "verified": false,
+    "diagnostic": "Error: expected BuildSignerDigest to be 0000000000000000000000000000000000000000, got fa90aaa40cede809681a432a58d2bcb20462b9b7"
+  },
+  "wrong_signer_path": {
+    "verified": false,
+    "diagnostic": "Error: verifying with issuer \"sigstore.dev\""
+  },
+  "readiness_bundle_as_receipt": {
+    "verified": false,
+    "diagnostic": "Error: verifying with issuer \"sigstore.dev\""
+  }
+}

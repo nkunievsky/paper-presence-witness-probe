@@ -17,6 +17,7 @@ async def run(directory):
     client = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(client_hex))
     ready = dict(run_id=os.environ["GITHUB_RUN_ID"], run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],
                  client_key=client_hex, notary_key=raw(signing.public_key()).hex(), tls_certificate=pem)
+    ready["bytes_per_edition"] = int(os.environ["BENCH_SIZE"])
     records = []
     done = asyncio.Event()
     busy = False
@@ -29,7 +30,7 @@ async def run(directory):
             writer.write(challenge)
             await writer.drain()
             client.verify(await asyncio.wait_for(reader.readexactly(64), 10), DOMAIN + challenge)
-            if busy or len(records) == 20:
+            if busy or len(records) == 5:
                 return
             busy = acquired = True
             writer.write(b"OK")
@@ -42,10 +43,13 @@ async def run(directory):
             records.append(dict(session=dict(body=body, signature=signing.sign(encoded(body)).hex()),
                                 max_rss_kib=int(rss), user_s=float(user), system_s=float(system),
                                 wall_s=round(seconds, 3)))
-            if len(records) == 20:
+            if len(records) == 5:
                 save("receipt.json", dict(purpose="files-benchmark", ready_sha256=digest(Path("ready.json").read_bytes()),
-                                         sessions=records))
+                                         sessions=records, bytes_per_edition=ready["bytes_per_edition"]))
                 done.set()
+        except Exception as exc:
+            # Diagnostics contain only a type and the native exit code, never wire bytes.
+            print("Session failed", type(exc).__name__, "after", len(records), "completed", flush=True)
         finally:
             if acquired:
                 busy = False

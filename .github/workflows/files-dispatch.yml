@@ -2,6 +2,10 @@ name: Gemini file reference measurements
 on:
   workflow_dispatch:
     inputs:
+      bench_size:
+        description: Decimal bytes per synthetic edition
+        required: true
+        type: string
       client_key:
         description: Fresh Ed25519 public key (64 hex digits)
         required: true
@@ -12,6 +16,7 @@ permissions:
   attestations: write
 jobs:
   run-probe:
-    uses: nkunievsky/paper-presence-witness-probe/.github/workflows/files-witness.yml@4ce7892772b6d95a31c9ac71193533d0327b566b
+    uses: nkunievsky/paper-presence-witness-probe/.github/workflows/files-witness.yml@2d23ba444693b818dfb64169e9cdd6b6050ec181
     with:
+      bench_size: ${{ inputs.bench_size }}
       client_key: ${{ inputs.client_key }}

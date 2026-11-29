@@ -1,0 +1,89 @@
+name: Gemini Files API witness benchmark
+on:
+  workflow_call:
+    inputs:
+      client_key:
+        required: true
+        type: string
+jobs:
+  witness:
+    if: github.repository == 'nkunievsky/paper-presence-witness-probe' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: nkunievsky/paper-presence-witness-probe
+          ref: c61a2c9957d1dd7e07023771aecc20437e60a709
+          persist-credentials: false
+      - name: Build the pinned witness
+        run: cargo build --locked --release --manifest-path transport/Cargo.toml
+      - name: Start the single-session witness
+        env:
+          CLIENT_KEY: ${{ inputs.client_key }}
+        run: |
+          set -eu
+          [[ "$CLIENT_KEY" =~ ^[0-9a-f]{64}$ ]]
+          curl --fail --silent --show-error --location https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
+          echo "56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf  $RUNNER_TEMP/cloudflared" | sha256sum --check
+          chmod 700 "$RUNNER_TEMP/cloudflared"
+          /usr/bin/python3 -c 'import cryptography'
+          export METRICS="$RUNNER_TEMP/witness-time"
+          export MEASURED_WITNESS="$RUNNER_TEMP/native-witness"
+          export CF="$RUNNER_TEMP/cloudflared"
+          cat > "$MEASURED_WITNESS" <<'WRAPPER'
+          #!/bin/sh
+          exec /usr/bin/time -f '%M %U %S' -o "$METRICS" transport/target/release/paper-presence-tls "$@"
+          WRAPPER
+          chmod 700 "$MEASURED_WITNESS"
+          /usr/bin/python3 files_witness.py > "$RUNNER_TEMP/probe.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/witness.pid"
+          for i in {1..60}; do
+            if test -f ready.json; then exit 0; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/witness.pid")"; then cat "$RUNNER_TEMP/probe.log"; exit 1; fi
+            sleep 1
+          done
+          exit 1
+      - name: Attest the ephemeral server identity
+        id: ready
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ready.json
+      - run: cp -- "$BUNDLE" ready.sigstore.json
+        env:
+          BUNDLE: ${{ steps.ready.outputs.bundle-path }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ready-${{ github.run_attempt }}
+          path: |
+            ready.json
+            ready.sigstore.json
+          retention-days: 1
+      - name: Wait for the witness process to write its own receipt
+        run: |
+          for i in {1..480}; do
+            if test -f receipt.json; then exit 0; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/witness.pid")"; then cat "$RUNNER_TEMP/probe.log"; exit 1; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/probe.log"
+          exit 1
+      - name: Attest the witness output
+        id: receipt
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: receipt.json
+      - run: cp -- "$BUNDLE" receipt.sigstore.json
+        env:
+          BUNDLE: ${{ steps.receipt.outputs.bundle-path }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: receipt-${{ github.run_attempt }}
+          path: |
+            receipt.json
+            receipt.sigstore.json
+          retention-days: 2

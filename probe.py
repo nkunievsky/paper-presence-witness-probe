@@ -77,13 +77,13 @@ async def pump(reader, writer):
         await writer.drain()
 
 
-async def native(binary, mode, reader, writer, wire=b""):
+async def native(binary, mode, reader, writer, wire=b"", host=HOST):
     # The Rust binary requires TCP_NODELAY, so an AF_UNIX socketpair won't work.
     with socket.create_server((BIND, 0)) as listener:
         with closing(socket.create_connection(listener.getsockname())) as inherited:
             bridge, _ = listener.accept()
             process = await asyncio.create_subprocess_exec(
-                binary, mode, str(inherited.fileno()), HOST, pass_fds=(inherited.fileno(),),
+                binary, mode, str(inherited.fileno()), host, pass_fds=(inherited.fileno(),),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     bridge.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     bridge.setblocking(False)
@@ -121,6 +121,11 @@ async def serve(args, directory):
     ready = dict(run_id=os.environ.get("GITHUB_RUN_ID", "local"),
                  run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT", "1"), client_key=args.client_key,
                  notary_key=raw(key.public_key()).hex(), tls_certificate=pem)
+    hosts = {"gemini": HOST, "openai": "api.openai.com", "claude": "api.anthropic.com"}
+    provider = args.provider or "gemini"
+    if args.provider:
+        ready.update(repository=os.environ["GITHUB_REPOSITORY"], repository_id=os.environ["GITHUB_REPOSITORY_ID"],
+                     provider=provider, purpose="paper-presence-continuity-v1")
     async def session(reader, writer):
         nonlocal claimed
         try:
@@ -134,12 +139,12 @@ async def serve(args, directory):
             claimed = True
             writer.write(b"OK")
             await writer.drain()
-            record = await native(args.binary, "witness", reader, writer)
-            record.update(kind=KIND, provider="gemini", attempt=challenge[:16].hex())
+            record = await native(args.binary, "witness", reader, writer, host=hosts[provider])
+            record.update(kind=KIND, provider=provider, attempt=challenge[:16].hex())
             receipt = dict(body=record, signature=key.sign(encoded(record)).hex())
             save(args.receipt, dict(session=receipt, ready_sha256=digest(Path(args.ready).read_bytes()),
                                     notary_key=ready["notary_key"], run_id=ready["run_id"],
-                                    run_attempt=ready["run_attempt"], purpose="transport-probe"))
+                                    run_attempt=ready["run_attempt"], purpose=ready.get("purpose", "transport-probe")))
             done.set_result(None)
         except Exception as exc:
             # Only the authenticated session can finish this one-shot job.
@@ -237,6 +242,7 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="mode", required=True)
     commands.add_parser("key").add_argument("key")
     server = commands.add_parser("serve")
+    server.add_argument("--provider", choices=["gemini", "openai", "claude"])
     server.add_argument("--cloudflared")
     server.add_argument("--client-key", required=True)
     for command in (server, commands.add_parser("client"), commands.add_parser("check")):

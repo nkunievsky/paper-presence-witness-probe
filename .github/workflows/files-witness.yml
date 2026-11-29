@@ -2,6 +2,9 @@ name: Gemini Files API witness benchmark
 on:
   workflow_call:
     inputs:
+      bench_size:
+        required: true
+        type: string
       client_key:
         required: true
         type: string
@@ -18,15 +21,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: nkunievsky/paper-presence-witness-probe
-          ref: c61a2c9957d1dd7e07023771aecc20437e60a709
+          ref: 27d069a088285855fba57dc25d6e726191640a1d
           persist-credentials: false
       - name: Build the pinned witness
         run: cargo build --locked --release --manifest-path transport/Cargo.toml
       - name: Start the single-session witness
         env:
+          BENCH_SIZE: ${{ inputs.bench_size }}
           CLIENT_KEY: ${{ inputs.client_key }}
         run: |
           set -eu
+          [[ "$BENCH_SIZE" =~ ^(25000|100000|500000|1000000)$ ]]
           [[ "$CLIENT_KEY" =~ ^[0-9a-f]{64}$ ]]
           curl --fail --silent --show-error --location https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
           echo "56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf  $RUNNER_TEMP/cloudflared" | sha256sum --check

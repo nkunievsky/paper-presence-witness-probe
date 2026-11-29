@@ -1,0 +1,17 @@
+name: Gemini file reference measurements
+on:
+  workflow_dispatch:
+    inputs:
+      client_key:
+        description: Fresh Ed25519 public key (64 hex digits)
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+jobs:
+  run-probe:
+    uses: nkunievsky/paper-presence-witness-probe/.github/workflows/files-witness.yml@4ce7892772b6d95a31c9ac71193533d0327b566b
+    with:
+      client_key: ${{ inputs.client_key }}

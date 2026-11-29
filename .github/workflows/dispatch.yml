@@ -1,0 +1,17 @@
+name: Witness connectivity integration test
+on:
+  workflow_dispatch:
+    inputs:
+      client_key:
+        description: Fresh Ed25519 public key (64 hex digits)
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+jobs:
+  run-probe:
+    uses: nkunievsky/paper-presence-witness-probe/.github/workflows/witness.yml@fa90aaa40cede809681a432a58d2bcb20462b9b7
+    with:
+      client_key: ${{ inputs.client_key }}

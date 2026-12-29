@@ -1,4 +1,4 @@
-"""One ordered five-session Gemini witness. No caller checkout or transcript plaintext."""
+"""Ordered file comparisons under one ephemeral witness key. No caller checkout or transcript plaintext."""
 import asyncio
 import os
 from pathlib import Path
@@ -13,17 +13,22 @@ PURPOSE = "paper-presence-gemini-files-v1"
 DOMAIN = PURPOSE.encode() + b"\x00"
 
 
-async def run(directory):
+async def run(directory, provider="gemini"):
+    host, count, purpose = {
+        "gemini": ("generativelanguage.googleapis.com", 5, PURPOSE),
+        "openai": ("api.openai.com", 5, "paper-presence-provider-files-v1"),
+        "claude": ("api.anthropic.com", 4, "paper-presence-provider-files-v1"),
+    }[provider]
     ctx, pem = server_identity(directory)
     signing = ed25519.Ed25519PrivateKey.generate()
     client_hex = os.environ["CLIENT_KEY"]
     client = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(client_hex))
-    identity = dict(purpose=PURPOSE, provider="gemini", repository=os.environ["GITHUB_REPOSITORY"],
+    identity = dict(purpose=purpose, provider=provider, repository=os.environ["GITHUB_REPOSITORY"],
                     repository_id=os.environ["GITHUB_REPOSITORY_ID"], run_id=os.environ["GITHUB_RUN_ID"],
                     run_attempt=os.environ["GITHUB_RUN_ATTEMPT"], notary_key=raw(signing.public_key()).hex())
     ready = dict(identity, client_key=client_hex, tls_certificate=pem)
     records = []
-    signed = [asyncio.Event() for _ in range(5)]
+    signed = [asyncio.Event() for _ in range(count)]
     done = asyncio.get_running_loop().create_future()
     active = False
 
@@ -36,25 +41,28 @@ async def run(directory):
             await writer.drain()
             packet = await asyncio.wait_for(reader.readexactly(66), 15)
             cmd = packet[:2]
-            client.verify(packet[2:], DOMAIN + challenge + cmd)
+            client.verify(packet[2:], purpose.encode() + b"\x00" + challenge + cmd)
             index = cmd[1]
             # A separate authenticated read channel keeps control bytes out
             # of the Rust MPC stream. The final record travels in the artifact.
-            if cmd[:1] == b"R" and index < 4:
+            if cmd[:1] == b"R" and index < count - 1:
                 await asyncio.wait_for(signed[index].wait(), 45)
                 writer.write(encoded(records[index]) + b"\n")
                 await writer.drain()
                 return
-            if cmd[:1] != b"S" or index != len(records) or index >= 5 or active or done.done():
+            if cmd[:1] != b"S" or index != len(records) or index >= count or active or done.done():
                 return
             owner = active = True
             writer.write(b"OK")
             await writer.drain()
-            body = await native("transport/target/release/paper-presence-tls", "witness", reader, writer)
-            body.update(kind=KIND, attempt=challenge[:16].hex(), provider="gemini")
+            body = await native("transport/target/release/paper-presence-tls", "witness",
+                                reader, writer, host=host)
+            if body["host"] != host:
+                raise ValueError("Unexpected witness host")
+            body.update(kind=KIND, attempt=challenge[:16].hex(), provider=provider)
             records.append(dict(body=body, signature=signing.sign(encoded(body)).hex()))
             signed[index].set()
-            if len(records) == 5:
+            if len(records) == count:
                 save("receipt.json", dict(identity, sessions=records,
                                           ready_sha256=digest(Path("ready.json").read_bytes())))
                 done.set_result(None)
@@ -97,4 +105,4 @@ async def run(directory):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
-        asyncio.run(run(Path(temp)))
+        asyncio.run(run(Path(temp), os.environ.get("FILE_PROVIDER", "gemini")))

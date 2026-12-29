@@ -1,0 +1,96 @@
+name: Proof of Human Work direct Files witness
+on:
+  workflow_call:
+    inputs:
+      provider:
+        required: true
+        type: string
+      client_key:
+        required: true
+        type: string
+    secrets:
+      rtc_offer:
+        required: true
+jobs:
+  witness:
+    if: (inputs.provider == 'gemini' || inputs.provider == 'openai' || inputs.provider == 'claude') && github.run_attempt == 1 && github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: nkunievsky/paper-presence-witness-probe
+          ref: 4bf8f198bc238e10bb8ce2a683b3994521dfee11
+          persist-credentials: false
+      - name: Install pinned data channel runtime
+        run: |
+          /usr/bin/python3.12 -m venv "$RUNNER_TEMP/rtc"
+          "$RUNNER_TEMP/rtc/bin/pip" --disable-pip-version-check install -q --require-hashes --only-binary=:all: -r webrtc-linux.txt
+      - name: Prepare a direct witness
+        env:
+          FILE_PROVIDER: ${{ inputs.provider }}
+          CLIENT_KEY: ${{ inputs.client_key }}
+          RTC_OFFER: ${{ secrets.rtc_offer }}
+        run: |
+          set -eu
+          umask 077
+          [[ "$CLIENT_KEY" =~ ^[0-9a-f]{64}$ ]]
+          "$RUNNER_TEMP/rtc/bin/python" -B rtc_witness.py >/dev/null 2>&1 &
+          for i in {1..30}; do
+            if test -s ready.json; then exit 0; fi
+            if test -e rtc-stopped; then break; fi
+            sleep 1
+          done
+          exit 1
+      - name: Attest the ephemeral server identity
+        id: ready
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ready.json
+      - run: cp -- "$BUNDLE" ready.sigstore.json
+        env:
+          BUNDLE: ${{ steps.ready.outputs.bundle-path }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ready-${{ github.run_attempt }}
+          path: |
+            ready.json
+            ready.sigstore.json
+            answer.bin
+          retention-days: 1
+      - name: Confirm direct connection before compiling
+        run: |
+          for i in {1..75}; do
+            if test -e channel-open; then exit 0; fi
+            if test -e rtc-stopped; then break; fi
+            sleep 1
+          done
+          exit 1
+      - name: Build the pinned witness and wait for its signed receipt
+        run: |
+          cargo build --locked --release --manifest-path transport/Cargo.toml
+          touch rust-ready
+          for i in {1..485}; do
+            if test -e rtc-stopped; then break; fi
+            sleep 2
+          done
+          test -s receipt.json
+      - name: Attest the witness output
+        id: receipt
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: receipt.json
+      - run: cp -- "$BUNDLE" receipt.sigstore.json
+        env:
+          BUNDLE: ${{ steps.receipt.outputs.bundle-path }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: receipt-${{ github.run_attempt }}
+          path: |
+            receipt.json
+            receipt.sigstore.json
+          retention-days: 2

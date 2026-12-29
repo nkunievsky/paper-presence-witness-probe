@@ -13,7 +13,7 @@ PURPOSE = "paper-presence-gemini-files-v1"
 DOMAIN = PURPOSE.encode() + b"\x00"
 
 
-async def run(directory, provider="gemini"):
+async def run(directory, provider="gemini", *, direct=None):
     host, count, purpose = {
         "gemini": ("generativelanguage.googleapis.com", 5, PURPOSE),
         "openai": ("api.openai.com", 5, "paper-presence-provider-files-v1"),
@@ -77,6 +77,9 @@ async def run(directory, provider="gemini"):
     server = await asyncio.start_server(handle, BIND, 0, ssl=ctx, ssl_handshake_timeout=12)
     async with server:
         port = server.sockets[0].getsockname()[1]
+        if direct is not None:
+            await direct(port, ready, done)
+            return
         tunnel = await asyncio.create_subprocess_exec(
             os.environ["CF"], "tunnel", "--no-autoupdate", "--protocol", "http2", "--url",
             f"tcp://{BIND}:{port}", stderr=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL)
